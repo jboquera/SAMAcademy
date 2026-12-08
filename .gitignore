@@ -1,0 +1,20 @@
+# Datos locales: contienen datos personales y bancarios. NUNCA versionar.
+/data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editores / SO
+.DS_Store
+.idea/
+.vscode/

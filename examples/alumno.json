@@ -1,0 +1,30 @@
+{
+  "first_name": "Lucía",
+  "last_name": "García Pérez",
+  "birth_date": "2017-03-14",
+  "level": "Primaria 3",
+  "address": {
+    "street": "Calle de Colón 12, 3º B",
+    "postal_code": "46004",
+    "city": "Valencia",
+    "province": "Valencia",
+    "country": "ES"
+  },
+  "guardians": [
+    {
+      "full_name": "María Pérez López",
+      "relationship": "madre",
+      "phone": "+34 600 111 222",
+      "email": "maria.perez@example.com",
+      "id_document": "12345678Z",
+      "is_account_holder": true
+    },
+    {
+      "full_name": "Jorge García Ruiz",
+      "relationship": "padre",
+      "phone": "611 333 444"
+    }
+  ],
+  "iban": "ES91 2100 0418 4502 0005 1332",
+  "slot_ids": ["MON-1600"]
+}
