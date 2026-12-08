@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "samacademy"
+version = "0.1.0"
+description = "Backend y herramienta de administración para academias de matemáticas (método Singapur)."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []  # El núcleo solo usa la biblioteca estándar.
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+
+[project.scripts]
+samacademy = "samacademy.interfaces.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["SIM108"]  # if/else explícito es más legible en algunos casos
+
+[tool.ruff.lint.isort]
+known-first-party = ["samacademy", "tests"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+packages = ["samacademy"]
