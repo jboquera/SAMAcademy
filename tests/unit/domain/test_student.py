@@ -45,6 +45,13 @@ def test_birth_date_cannot_be_in_the_future() -> None:
         replace(make_student(), birth_date=date(2030, 1, 1))
 
 
+def test_birth_date_must_be_plausible() -> None:
+    # Alta el 2026-12-08: 99 años es el máximo admitido, 100 se rechaza.
+    assert replace(make_student(), birth_date=date(1927, 12, 8)).birth_date == date(1927, 12, 8)
+    with pytest.raises(ValidationError, match="plausible"):
+        replace(make_student(), birth_date=date(1926, 12, 8))
+
+
 def test_duplicated_slots_are_rejected() -> None:
     with pytest.raises(ValidationError):
         make_student(("MON-1600", "mon-1600"))
