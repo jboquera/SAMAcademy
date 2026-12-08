@@ -1,6 +1,6 @@
 """Composition root: el único lugar donde se eligen las implementaciones concretas.
 
-Tanto la CLI como la futura API HTTP llaman a ``build_application`` y usan los
+Tanto la CLI como la API HTTP llaman a ``build_application`` y usan los
 mismos casos de uso. Para cambiar a una base de datos basta con pasar otra
 factoría de ``UnitOfWork``.
 """
@@ -14,6 +14,7 @@ from pathlib import Path
 from samacademy.application.academies import CreateAcademy, GetAcademy, ListAcademies, UpdateSchedule
 from samacademy.application.enrolment import EnrolStudent, GetStudent, ListSlots, ListStudents
 from samacademy.application.ports import Clock, IdGenerator, UnitOfWorkFactory
+from samacademy.application.security import AuthenticateToken, IssueApiToken, ListApiTokens, RevokeApiToken
 from samacademy.infrastructure.files.unit_of_work import FileUnitOfWork
 from samacademy.infrastructure.system import SystemClock, UuidGenerator
 
@@ -30,6 +31,10 @@ class Application:
     enrol_student: EnrolStudent
     list_students: ListStudents
     get_student: GetStudent
+    issue_token: IssueApiToken
+    list_tokens: ListApiTokens
+    revoke_token: RevokeApiToken
+    authenticate: AuthenticateToken
 
 
 def default_data_dir() -> Path:
@@ -52,6 +57,10 @@ def build_application(
         enrol_student=EnrolStudent(uow_factory, clock, ids),
         list_students=ListStudents(uow_factory, clock),
         get_student=GetStudent(uow_factory, clock),
+        issue_token=IssueApiToken(uow_factory, clock, ids),
+        list_tokens=ListApiTokens(uow_factory),
+        revoke_token=RevokeApiToken(uow_factory, clock),
+        authenticate=AuthenticateToken(uow_factory),
     )
 
 

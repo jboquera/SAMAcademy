@@ -124,3 +124,25 @@ def test_configure_academy(run: Run) -> None:
 def test_unknown_academy(run: Run) -> None:
     code, _, err = run("horario", "no-existe")
     assert code == EXIT_ERROR and "No existe la academia" in err
+
+
+def test_token_lifecycle(run: Run) -> None:
+    code, out, _ = run(
+        "--json", "token", "crear", "--nombre", "Frontend Valencia", "--rol", "franquiciado", "--academia", "valencia"
+    )
+    assert code == EXIT_OK
+    issued = json.loads(out)
+    assert issued["token"].startswith("sam_")
+    token_id = issued["details"]["id"]
+
+    code, out, _ = run("token", "listar")
+    assert code == EXIT_OK and "Frontend Valencia" in out and "activo" in out
+    assert issued["token"] not in out
+
+    assert run("token", "revocar", token_id)[0] == EXIT_OK
+    assert "revocado" in run("token", "listar")[1]
+
+
+def test_franchisee_token_requires_academy(run: Run) -> None:
+    code, _, err = run("token", "crear", "--nombre", "X", "--rol", "franquiciado")
+    assert code == EXIT_ERROR and "academia" in err

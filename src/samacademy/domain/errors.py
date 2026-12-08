@@ -30,3 +30,11 @@ class ConflictError(DomainError):
 
 class CapacityError(ConflictError):
     """No quedan plazas en la franja horaria solicitada."""
+
+
+class AuthenticationError(DomainError):
+    """No se ha podido identificar a quien hace la petición (credencial ausente o no válida)."""
+
+
+class PermissionDeniedError(DomainError):
+    """Quien hace la petición está identificado pero no tiene permiso para la operación."""
