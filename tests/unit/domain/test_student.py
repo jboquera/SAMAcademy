@@ -45,6 +45,15 @@ def test_birth_date_cannot_be_in_the_future() -> None:
         replace(make_student(), birth_date=date(2030, 1, 1))
 
 
+def test_birth_date_must_be_plausible() -> None:
+    # Alta el 2026-12-08: 99 años es el máximo admitido, 100 se rechaza.
+    assert replace(make_student(), birth_date=date(1927, 12, 8)).birth_date == date(1927, 12, 8)
+    # La víspera de cumplir 100 años todavía tiene 99.
+    assert replace(make_student(), birth_date=date(1926, 12, 9)).birth_date == date(1926, 12, 9)
+    with pytest.raises(ValidationError, match="plausible"):
+        replace(make_student(), birth_date=date(1926, 12, 8))
+
+
 def test_duplicated_slots_are_rejected() -> None:
     with pytest.raises(ValidationError):
         make_student(("MON-1600", "mon-1600"))
@@ -59,6 +68,12 @@ def test_guardian_normalizes_contact_data() -> None:
 def test_guardian_invalid_phone(phone: str) -> None:
     with pytest.raises(ValidationError):
         Guardian("Ana", Relationship.MOTHER, phone)
+
+
+@pytest.mark.parametrize("email", ["ana", "ana@example", "ana@@example.com", "ana @example.com"])
+def test_guardian_invalid_email(email: str) -> None:
+    with pytest.raises(ValidationError, match="email"):
+        Guardian("Ana", Relationship.MOTHER, "600111222", email=email)
 
 
 def test_spanish_postal_code_must_have_5_digits() -> None:
