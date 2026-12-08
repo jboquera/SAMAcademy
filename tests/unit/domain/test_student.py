@@ -68,6 +68,12 @@ def test_guardian_invalid_phone(phone: str) -> None:
         Guardian("Ana", Relationship.MOTHER, phone)
 
 
+@pytest.mark.parametrize("email", ["ana", "ana@example", "ana@@example.com", "ana @example.com"])
+def test_guardian_invalid_email(email: str) -> None:
+    with pytest.raises(ValidationError):
+        Guardian("Ana", Relationship.MOTHER, "600111222", email=email)
+
+
 def test_spanish_postal_code_must_have_5_digits() -> None:
     with pytest.raises(ValidationError):
         Address("Calle Mayor 1", "4600", "Valencia")
