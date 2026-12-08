@@ -7,9 +7,9 @@
             │ Frontend web (TS)    │      │ CLI superusuario (Python) │
             │ franquiciados        │      │ administración / demo     │
             └──────────┬───────────┘      └─────────────┬─────────────┘
-                       │ HTTP/JSON (futuro)             │ en proceso
+                       │ HTTP/JSON + Bearer             │ en proceso
             ┌──────────▼───────────┐                    │
-            │ API HTTP (futuro)    │                    │
+            │ API HTTP (FastAPI)   │                    │
             └──────────┬───────────┘                    │
                        └──────────────┬─────────────────┘
                           ┌───────────▼───────────┐
@@ -43,13 +43,16 @@ src/samacademy/
 │   ├── dto.py              # Comandos de entrada y vistas de salida (solo primitivos)
 │   ├── mappers.py          # DTO <-> dominio
 │   ├── academies.py        # CreateAcademy, UpdateSchedule, GetAcademy, ListAcademies
-│   └── enrolment.py        # EnrolStudent, ListSlots, ListStudents, GetStudent
+│   ├── enrolment.py        # EnrolStudent, ListSlots, ListStudents, GetStudent
+│   └── security.py         # Role, Principal, ApiToken; Issue/List/Revoke/Authenticate
 ├── infrastructure/
 │   ├── files/              # Adaptador de persistencia JSON (atómico, con cerrojo)
 │   ├── memory.py           # Adaptador en memoria (tests)
 │   ├── serialization.py    # Dominio <-> JSON con schema_version
 │   └── system.py           # Reloj y generador de UUID
-├── interfaces/cli/         # CLI de superusuario (argparse)
+├── interfaces/
+│   ├── cli/                # CLI de superusuario (argparse)
+│   └── http/               # API FastAPI: schemas, errores, dependencias, rutas
 └── bootstrap.py            # Composition root: conecta puertos y adaptadores
 ```
 
@@ -58,7 +61,7 @@ src/samacademy/
 ### ADR-001: Arquitectura hexagonal con casos de uso explícitos
 
 Cada operación de negocio es una clase con un método `execute(command)`.
-La CLI de hoy y la API HTTP de mañana son adaptadores finos que traducen su entrada a un comando y su salida a una vista.
+La CLI y la API HTTP son adaptadores finos que traducen su entrada a un comando y su salida a una vista.
 
 Así, la CLI de superusuario ejecuta **exactamente la misma lógica** que usará el frontend web. Esto la convierte en un demostrador y tester fiable del backend.
 
@@ -66,7 +69,7 @@ Así, la CLI de superusuario ejecuta **exactamente la misma lógica** que usará
 
 Así se decidió para la v0.1: es más simple y no necesita un servidor.
 
-Cuando exista la API, se podrá añadir un adaptador HTTP con la misma interfaz que `Application`. La CLI podrá entonces probar también la capa HTTP sin cambiar sus comandos.
+La CLI actúa como superusuario local: quien tiene acceso a la máquina y a `data/` ya tiene acceso a todo. La capa HTTP se prueba con sus propios tests (`tests/api`). Si hiciera falta, la CLI podría usar un adaptador HTTP con la misma interfaz que `Application` sin cambiar sus comandos.
 
 ### ADR-003: Multi-tenant desde el día 1
 
@@ -112,7 +115,30 @@ El cerrojo global es suficiente para una sola máquina. En producción, la base 
 
 El dominio y la aplicación solo usan la biblioteca estándar: son portables, fáciles de testear y no tienen problemas de compatibilidad de versiones.
 
-La API usará FastAPI. Los DTOs de `application/dto.py` (dataclasses con primitivos) se pueden reflejar en modelos Pydantic y en tipos TypeScript generados desde OpenAPI.
+FastAPI y Uvicorn son un extra opcional (`pip install '.[api]'`). Las peticiones se validan con modelos Pydantic, que solo comprueban la forma y el tamaño. Las respuestas reutilizan directamente las vistas (dataclasses) de `application/dto.py`.
+
+### ADR-008: Autenticación por token y autorización por tenant
+
+- **Credencial**: token Bearer opaco `sam_<id>_<secreto>`.
+  - El secreto tiene 256 bits aleatorios.
+  - Solo se guarda su SHA-256: con esa entropía no hace falta un KDF lento.
+  - Se compara en tiempo constante.
+  - Lo emite el superusuario desde la CLI, se muestra una sola vez y se puede revocar.
+- **Identidad**: `Principal` (id, nombre, rol, academia). La API solo trabaja con `Principal`, no con el token. Por eso cambiar a OIDC/JWT consistirá en reemplazar la dependencia `current_principal`, y las rutas no cambian.
+- **Autorización**: las reglas están en la capa de aplicación (`Principal.ensure_can_access` y `ensure_superadmin`). Las aplican dos dependencias de FastAPI:
+  - `academy_scope` protege toda ruta con `{academy_id}`;
+  - `require_superadmin` protege la creación de academias y el cambio de horario.
+- **Respuestas**: 401 cuando falta el token o no es válido, siempre con el mismo mensaje para no revelar si un token existe. 403 cuando el token es válido pero no tiene permiso.
+- **Garantías por test**: un test recorre todas las rutas de `/api/v1` y exige 401 sin token. Otro comprueba que un franquiciado recibe 403 en cualquier ruta de otra academia.
+
+### ADR-009: Contrato HTTP
+
+- Rutas versionadas (`/api/v1`). Los `operationId` son estables (`enrol_student`, `list_slots`…) para generar el cliente TypeScript.
+- Las creaciones devuelven `201` con cabecera `Location`.
+- Todos los errores usan un único formato, `{"error": {"code", "message", "field"}}`, documentado en OpenAPI como `ErrorResponse`. El frontend decide con `code`; `message` se puede mostrar al usuario.
+- Las respuestas llevan `Cache-Control: no-store`. CORS está desactivado salvo que se configure (`SAMACADEMY_CORS_ORIGINS`).
+- El servidor escucha en `127.0.0.1` por defecto. Los errores inesperados se registran en el log y nunca exponen trazas al cliente.
+- Los endpoints son síncronos: FastAPI los ejecuta en un pool de hilos y el cerrojo de la unidad de trabajo los serializa. Hay un test con 20 altas concurrentes sobre una clase de 3 plazas: se admiten exactamente 3.
 
 ## Estrategia de tests
 
@@ -120,15 +146,14 @@ La API usará FastAPI. Los DTOs de `application/dto.py` (dataclasses con primiti
 |--------------|----------------------------|---------------------------------------------------------|
 | Dominio      | `tests/unit/domain`        | Reglas puras: IBAN, horario, capacidad, validaciones    |
 | Aplicación   | `tests/unit/application`   | Casos de uso con el repositorio en memoria              |
-| Integración  | `tests/integration`        | Ficheros: ida y vuelta, permisos, rollback, path traversal |
-| Extremo a extremo | `tests/e2e`           | CLI completa, incluido el asistente interactivo         |
+| Integración  | `tests/integration`        | Ficheros: ida y vuelta, permisos, rollback, path traversal, concurrencia |
+| API          | `tests/api`                | Contrato HTTP, autenticación, aislamiento entre academias, errores, CORS |
+| Extremo a extremo | `tests/e2e`           | CLI completa, incluido el asistente interactivo y los tokens |
 
 ## Hoja de ruta propuesta
 
-1. **API HTTP (FastAPI)** en `interfaces/http/`.
-   - Mismos casos de uso, OpenAPI y errores de dominio → 400, 404 o 409.
-   - El tenant se resuelve a partir del token.
-2. **Autenticación y autorización**: roles `superadmin` (todas las academias) y `franchisee` (solo la suya). OIDC/JWT.
+1. ~~**API HTTP (FastAPI)**~~ ✓ (v0.2)
+2. ~~**Autenticación y autorización** con roles `superadmin` y `franchisee`~~ ✓ (tokens propios). Pendiente: OIDC/JWT con un proveedor de identidad, usuarios por persona y caducidad de los tokens.
 3. **PostgreSQL** + SQLAlchemy + Alembic. Migración de los JSON existentes mediante `serialization.py`.
 4. **Frontend TypeScript** con un cliente generado desde OpenAPI.
 5. **Gestión de alumnos**:

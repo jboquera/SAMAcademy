@@ -306,6 +306,60 @@ def cmd_student_show(app: Application, args: argparse.Namespace, console: Consol
     return EXIT_OK
 
 
+# ----------------------------------------------------------------- tokens
+
+
+def cmd_token_issue(app: Application, args: argparse.Namespace, console: Console) -> int:
+    issued = app.issue_token.execute(args.nombre, args.rol, args.academia)
+    if args.json:
+        _emit_json(console, issued)
+        return EXIT_OK
+    d = issued.details
+    console.say("✓ Token creado. Cópialo ahora: no se volverá a mostrar.")
+    console.say()
+    console.say(f"  {issued.token}")
+    console.say()
+    scope = f" · academia {d.academy_id}" if d.academy_id else " · todas las academias"
+    console.say(f"  {d.name} [{d.id}] · {d.role}{scope}")
+    console.say("  Uso: Authorization: Bearer <token>")
+    return EXIT_OK
+
+
+def cmd_token_list(app: Application, args: argparse.Namespace, console: Console) -> int:
+    tokens = app.list_tokens.execute()
+    if args.json:
+        _emit_json(console, tokens)
+    elif not tokens:
+        console.say("No hay tokens. Crea uno con: samacademy token crear --nombre NOMBRE --rol superadmin")
+    else:
+        console.say(
+            table(
+                ["ID", "Nombre", "Rol", "Academia", "Creado", "Estado"],
+                [
+                    (
+                        t.id,
+                        t.name,
+                        t.role,
+                        t.academy_id or "(todas)",
+                        t.created_at[:10],
+                        "activo" if t.active else f"revocado {t.revoked_at and t.revoked_at[:10]}",
+                    )
+                    for t in tokens
+                ],
+            )
+        )
+    return EXIT_OK
+
+
+def cmd_token_revoke(app: Application, args: argparse.Namespace, console: Console) -> int:
+    view = app.revoke_token.execute(args.token_id)
+    if args.json:
+        _emit_json(console, view)
+    else:
+        console.say(f"✓ Token revocado: {view.name} [{view.id}]")
+    return EXIT_OK
+
+
 # ----------------------------------------------------------------- parser
 
 
@@ -365,6 +419,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("academia")
     p.add_argument("alumno", help="ID del alumno")
     p.set_defaults(handler=cmd_student_show)
+
+    tokens = groups.add_parser("token", help="credenciales de acceso a la API HTTP")
+    token_actions = tokens.add_subparsers(dest="action", required=True, metavar="<acción>")
+    p = token_actions.add_parser("crear", help="emite un token (se muestra una sola vez)")
+    p.add_argument("--nombre", required=True, help="a quién o a qué pertenece, p. ej. 'Frontend Valencia'")
+    p.add_argument("--rol", required=True, help="superadmin o franquiciado")
+    p.add_argument("--academia", help="academia del franquiciado (obligatoria para ese rol)")
+    p.set_defaults(handler=cmd_token_issue)
+    p = token_actions.add_parser("listar", help="lista los tokens emitidos")
+    p.set_defaults(handler=cmd_token_list)
+    p = token_actions.add_parser("revocar", help="revoca un token")
+    p.add_argument("token_id", help="ID del token (no el token en sí)")
+    p.set_defaults(handler=cmd_token_revoke)
     return parser
 
 

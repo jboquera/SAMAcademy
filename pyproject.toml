@@ -4,17 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "samacademy"
-version = "0.1.0"
+version = "0.2.0"
 description = "Backend y herramienta de administración para academias de matemáticas (método Singapur)."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []  # El núcleo solo usa la biblioteca estándar.
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+api = ["fastapi>=0.115", "uvicorn[standard]>=0.30"]
+dev = ["samacademy[api]", "httpx2>=2.0", "pytest>=8", "ruff>=0.6", "mypy>=1.11"]
 
 [project.scripts]
 samacademy = "samacademy.interfaces.cli.main:main"
+samacademy-api = "samacademy.interfaces.http.app:run"
 
 [tool.setuptools.packages.find]
 where = ["src"]

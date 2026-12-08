@@ -8,10 +8,13 @@ from __future__ import annotations
 
 from datetime import datetime
 from types import TracebackType
-from typing import Protocol, Self
+from typing import TYPE_CHECKING, Protocol, Self
 
 from samacademy.domain.academy import Academy
 from samacademy.domain.student import Student
+
+if TYPE_CHECKING:  # Evita el import circular con application.security.
+    from samacademy.application.security import ApiToken
 
 
 class AcademyRepository(Protocol):
@@ -36,6 +39,16 @@ class StudentRepository(Protocol):
     def save(self, student: Student) -> None: ...
 
 
+class ApiTokenRepository(Protocol):
+    def get(self, token_id: str) -> ApiToken:
+        """Devuelve el token o lanza ``NotFoundError``."""
+        ...
+
+    def list_all(self) -> list[ApiToken]: ...
+
+    def save(self, token: ApiToken) -> None: ...
+
+
 class UnitOfWork(Protocol):
     """Delimita una transacción.
 
@@ -53,6 +66,9 @@ class UnitOfWork(Protocol):
 
     @property
     def students(self) -> StudentRepository: ...
+
+    @property
+    def tokens(self) -> ApiTokenRepository: ...
 
     def __enter__(self) -> Self: ...
 

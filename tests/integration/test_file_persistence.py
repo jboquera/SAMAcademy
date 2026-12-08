@@ -54,3 +54,29 @@ def test_path_traversal_is_not_possible(tmp_path: Path, bad_id: str) -> None:
         uow.students.get("demo", bad_id)
     with FileUnitOfWork(tmp_path) as uow, pytest.raises(NotFoundError):
         uow.academies.get(bad_id)
+
+
+def test_concurrent_enrolments_never_exceed_capacity(tmp_path: Path) -> None:
+    """Simula peticiones HTTP simultáneas (pool de hilos) sobre la misma clase."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from samacademy.application.dto import ScheduleInput
+    from samacademy.domain.errors import CapacityError
+    from samacademy.infrastructure.system import UuidGenerator
+
+    app = build_application(lambda: FileUnitOfWork(tmp_path), clock=FixedClock(), ids=UuidGenerator())
+    app.create_academy.execute(CreateAcademyCommand("demo", "Demo", ScheduleInput(max_students_per_class=3)))
+
+    def enrol(n: int) -> str:
+        try:
+            app.enrol_student.execute(enrol_command(n, slot_ids=["MON-1600"]))
+            return "ok"
+        except CapacityError:
+            return "full"
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        results = list(pool.map(enrol, range(20)))
+
+    assert results.count("ok") == 3
+    assert results.count("full") == 17
+    assert len(app.list_students.execute("demo")) == 3

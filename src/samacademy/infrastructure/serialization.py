@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from typing import Any
 
+from samacademy.application.security import ApiToken, Role
 from samacademy.domain.academy import Academy
 from samacademy.domain.iban import Iban
 from samacademy.domain.schedule import ScheduleSettings, Weekday
@@ -125,4 +126,33 @@ def student_from_dict(d: dict[str, Any]) -> Student:
         enrolled_at=datetime.fromisoformat(d["enrolled_at"]),
         level=d.get("level"),
         status=StudentStatus(d.get("status", StudentStatus.ACTIVE.value)),
+    )
+
+
+# ------------------------------------------------------------------- token
+
+
+def token_to_dict(t: ApiToken) -> dict[str, Any]:
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "id": t.id,
+        "name": t.name,
+        "role": t.role.value,
+        "academy_id": t.academy_id,
+        "secret_hash": t.secret_hash,
+        "created_at": t.created_at.isoformat(),
+        "revoked_at": t.revoked_at.isoformat() if t.revoked_at else None,
+    }
+
+
+def token_from_dict(d: dict[str, Any]) -> ApiToken:
+    _check_version(d, "token")
+    return ApiToken(
+        id=d["id"],
+        name=d["name"],
+        role=Role(d["role"]),
+        secret_hash=d["secret_hash"],
+        created_at=datetime.fromisoformat(d["created_at"]),
+        academy_id=d.get("academy_id"),
+        revoked_at=datetime.fromisoformat(d["revoked_at"]) if d.get("revoked_at") else None,
     )
